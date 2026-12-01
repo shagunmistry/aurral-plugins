@@ -1,0 +1,60 @@
+{
+  "id": "apple-music-import",
+  "name": "Apple Music Library Import",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Moves your Apple Music library into Aurral from the Library.xml the Music app exports: requests your albums and songs, and imports your playlists as synced playlists.",
+  "repository": "https://github.com/shagunmistry/aurral-plugins",
+  "uses": ["Your exported Library.xml", "Aurral search and requests"],
+  "settings": [
+    {
+      "key": "xmlPath",
+      "label": "Library.xml path",
+      "type": "text",
+      "required": false,
+      "help": "Leave empty to use Library.xml in your Library folder. In the Music app: File > Library > Export Library."
+    },
+    {
+      "key": "requestAlbums",
+      "label": "Request albums",
+      "type": "boolean",
+      "help": "Request every album (or song) from your Apple Music library, a batch every 15 minutes."
+    },
+    {
+      "key": "importPlaylists",
+      "label": "Import playlists",
+      "type": "boolean",
+      "help": "Import your Apple Music playlists as synced Aurral playlists."
+    },
+    {
+      "key": "minSongs",
+      "label": "Songs needed to request a whole album",
+      "type": "number",
+      "help": "Albums with fewer saved songs get just those songs requested. Default 3."
+    },
+    {
+      "key": "minPlays",
+      "label": "Only songs played at least this many times",
+      "type": "number",
+      "help": "Loved songs always count. Default 0 (everything)."
+    },
+    {
+      "key": "lovedOnly",
+      "label": "Only loved songs",
+      "type": "boolean"
+    },
+    {
+      "key": "previewOnly",
+      "label": "Preview only",
+      "type": "boolean",
+      "help": "Log what would be requested without requesting anything."
+    }
+  ],
+  "test": true,
+  "actions": [],
+  "events": [],
+  "downloadSource": null,
+  "importList": { "label": "Apple Music library (Library.xml)", "hosts": ["apple-music-library.local"] },
+  "schedule": "15m",
+  "apiAccess": true
+}

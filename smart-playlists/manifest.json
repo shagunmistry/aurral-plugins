@@ -1,0 +1,41 @@
+{
+  "id": "smart-playlists",
+  "name": "Smart Playlists",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Keeps auto-updating playlists like On Repeat, Recently Played, Top 50, Recently Added and Forgotten Favorites, plus one from your own rule. Updates every hour.",
+  "repository": "https://github.com/shagunmistry/aurral-plugins",
+  "uses": ["Your plays", "Your downloads", "Aurral playlists"],
+  "settings": [
+    {
+      "key": "username",
+      "label": "Only count plays from this user",
+      "type": "text",
+      "help": "Leave empty to count everyone on the server."
+    },
+    { "key": "onRepeat", "label": "On Repeat", "type": "boolean", "help": "Your 25 most played songs of the last 30 days." },
+    { "key": "recentlyPlayed", "label": "Recently Played", "type": "boolean", "help": "The last 50 songs played." },
+    { "key": "topAllTime", "label": "Top 50", "type": "boolean", "help": "Most played since this plugin was turned on." },
+    { "key": "recentlyAdded", "label": "Recently Added", "type": "boolean", "help": "The last 50 songs downloaded into your Library." },
+    {
+      "key": "forgotten",
+      "label": "Forgotten Favorites",
+      "type": "boolean",
+      "help": "Songs played 5 or more times but not in the last 60 days."
+    },
+    { "key": "customName", "label": "Custom playlist name", "type": "text" },
+    {
+      "key": "customRule",
+      "label": "Custom playlist rule",
+      "type": "text",
+      "help": "Like: artist=Daft Punk, Justice; plays>=2; days=90; sort=plays; limit=50. Also album=, title=, notPlayedDays=, source=added, sort=recent|oldest|random."
+    }
+  ],
+  "test": true,
+  "actions": [{ "id": "refresh", "label": "Refresh smart playlists", "target": "playlist", "admin": true }],
+  "events": ["track.played", "download.finished"],
+  "downloadSource": null,
+  "importList": null,
+  "schedule": "1h",
+  "apiAccess": true
+}

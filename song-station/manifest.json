@@ -1,0 +1,28 @@
+{
+  "id": "song-station",
+  "name": "Song Station",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Start a radio-style station from any song or artist: a playlist of top songs from that artist and similar artists. Aurral downloads the ones you don't have.",
+  "repository": "https://github.com/shagunmistry/aurral-plugins",
+  "uses": ["Aurral artist data", "Aurral playlists"],
+  "settings": [
+    { "key": "size", "label": "Songs per station", "type": "number", "help": "10 to 100. Default 40." },
+    {
+      "key": "moreFromSeed",
+      "label": "More songs by the starting artist",
+      "type": "boolean",
+      "help": "About a third of the station instead of a tenth."
+    }
+  ],
+  "test": true,
+  "actions": [
+    { "id": "songStation", "label": "Start station", "target": "track", "background": true },
+    { "id": "artistStation", "label": "Start artist radio", "target": "artist", "background": true }
+  ],
+  "events": [],
+  "downloadSource": null,
+  "importList": null,
+  "schedule": null,
+  "apiAccess": true
+}

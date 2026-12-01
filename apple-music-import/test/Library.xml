@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Major Version</key><integer>1</integer>
+	<key>Application Version</key><string>1.5.0.73</string>
+	<key>Music Folder</key><string>file:///Users/me/Music/Music/Media.localized/</string>
+	<key>Tracks</key>
+	<dict>
+		<key>101</key>
+		<dict>
+			<key>Track ID</key><integer>101</integer>
+			<key>Name</key><string>One More Time</string>
+			<key>Artist</key><string>Daft Punk</string>
+			<key>Album Artist</key><string>Daft Punk</string>
+			<key>Album</key><string>Discovery</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Total Time</key><integer>320357</integer>
+			<key>Play Count</key><integer>42</integer>
+			<key>Loved</key><true/>
+			<key>Apple Music</key><true/>
+		</dict>
+		<key>102</key>
+		<dict>
+			<key>Track ID</key><integer>102</integer>
+			<key>Name</key><string>Digital Love</string>
+			<key>Artist</key><string>Daft Punk</string>
+			<key>Album Artist</key><string>Daft Punk</string>
+			<key>Album</key><string>Discovery</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Total Time</key><integer>301000</integer>
+			<key>Play Count</key><integer>12</integer>
+		</dict>
+		<key>103</key>
+		<dict>
+			<key>Track ID</key><integer>103</integer>
+			<key>Name</key><string>Harder, Better, Faster, Stronger</string>
+			<key>Artist</key><string>Daft Punk</string>
+			<key>Album</key><string>Discovery</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Total Time</key><integer>224000</integer>
+		</dict>
+		<key>201</key>
+		<dict>
+			<key>Track ID</key><integer>201</integer>
+			<key>Name</key><string>Kesariya (From &quot;Brahmastra&quot;)</string>
+			<key>Artist</key><string>Pritam, Arijit Singh &amp; Amitabh Bhattacharya</string>
+			<key>Album</key><string>Kesariya (From &quot;Brahmastra&quot;) - Single</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Total Time</key><integer>268000</integer>
+			<key>Play Count</key><integer>30</integer>
+		</dict>
+		<key>301</key>
+		<dict>
+			<key>Track ID</key><integer>301</integer>
+			<key>Name</key><string>Anti-Hero</string>
+			<key>Artist</key><string>Taylor Swift</string>
+			<key>Album Artist</key><string>Taylor Swift</string>
+			<key>Album</key><string>Midnights (3am Edition)</string>
+			<key>Kind</key><string>Apple Music AAC audio file</string>
+			<key>Total Time</key><integer>200690</integer>
+			<key>Play Count</key><integer>5</integer>
+		</dict>
+		<key>401</key>
+		<dict>
+			<key>Track ID</key><integer>401</integer>
+			<key>Name</key><string>Episode 12</string>
+			<key>Artist</key><string>Some Podcast</string>
+			<key>Album</key><string>Some Podcast</string>
+			<key>Podcast</key><true/>
+		</dict>
+	</dict>
+	<key>Playlists</key>
+	<array>
+		<dict>
+			<key>Name</key><string>Library</string>
+			<key>Master</key><true/>
+			<key>Playlist ID</key><integer>1</integer>
+			<key>Playlist Persistent ID</key><string>AAAA000000000001</string>
+			<key>Visible</key><false/>
+			<key>Playlist Items</key>
+			<array><dict><key>Track ID</key><integer>101</integer></dict></array>
+		</dict>
+		<dict>
+			<key>Name</key><string>Music</string>
+			<key>Playlist ID</key><integer>2</integer>
+			<key>Playlist Persistent ID</key><string>AAAA000000000002</string>
+			<key>Distinguished Kind</key><integer>4</integer>
+			<key>Playlist Items</key>
+			<array><dict><key>Track ID</key><integer>101</integer></dict></array>
+		</dict>
+		<dict>
+			<key>Name</key><string>Road Trip &amp; Chill</string>
+			<key>Playlist ID</key><integer>3</integer>
+			<key>Playlist Persistent ID</key><string>B1C2D3E4F5A6B7C8</string>
+			<key>Playlist Items</key>
+			<array>
+				<dict><key>Track ID</key><integer>101</integer></dict>
+				<dict><key>Track ID</key><integer>201</integer></dict>
+				<dict><key>Track ID</key><integer>301</integer></dict>
+				<dict><key>Track ID</key><integer>401</integer></dict>
+			</array>
+		</dict>
+		<dict>
+			<key>Name</key><string>Folder</string>
+			<key>Folder</key><true/>
+			<key>Playlist ID</key><integer>4</integer>
+			<key>Playlist Persistent ID</key><string>F0000000000000FF</string>
+		</dict>
+		<dict>
+			<key>Name</key><string>Empty</string>
+			<key>Playlist ID</key><integer>5</integer>
+			<key>Playlist Persistent ID</key><string>E0000000000000EE</string>
+			<key>Playlist Items</key><array/>
+		</dict>
+	</array>
+</dict>
+</plist>
