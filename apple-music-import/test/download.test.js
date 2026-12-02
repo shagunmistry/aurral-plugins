@@ -220,3 +220,179 @@ test("invalid source.json is treated as none", async (t) => {
   assert.equal(fetchImpl.calls.length, 1);
   assert.equal(await readFile(path, "utf8"), XML);
 });
+
+async function captureLog(fn) {
+  const lines = [];
+  const original = console.log;
+  console.log = (...args) => lines.push(args.join(" "));
+  try {
+    return { result: await fn(), lines };
+  } finally {
+    console.log = original;
+  }
+}
+
+test("refresh failure log names the reason without the link", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const failure = new TypeError("fetch failed", { cause: Object.assign(new Error(`connect ${LINK}`), { code: "ECONNREFUSED" }) });
+  const fetchImpl = stubFetch(ok(XML, validators), failure);
+  await ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl });
+  const { lines } = await captureLog(() => ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /: Couldn't download Library\.xml from files\.example\.com \(ECONNREFUSED\)/);
+  assert.ok(!lines[0].includes("secret"));
+});
+
+test("concurrent first downloads share one fetch", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const fetchImpl = stubFetch(ok(XML, validators));
+  const [a, b] = await Promise.all([
+    ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }),
+    ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }),
+  ]);
+  assert.equal(a, b);
+  assert.equal(fetchImpl.calls.length, 1);
+  assert.equal(await readFile(a, "utf8"), XML);
+  assert.deepEqual((await readdir(dataFolder)).sort(), ["downloaded-library.xml", "source.json"]);
+});
+
+test("concurrent failing refresh keeps the good copy for both callers", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const truncated = XML.slice(0, 1000);
+  const fetchImpl = stubFetch(ok(XML, validators), ok(truncated));
+  const path = await ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl });
+  const { result, lines } = await captureLog(() =>
+    Promise.all([
+      ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }),
+      ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }),
+    ]),
+  );
+  assert.deepEqual(result, [path, path]);
+  assert.equal(fetchImpl.calls.length, 2);
+  assert.equal(lines.length, 1);
+  assert.equal(await readFile(path, "utf8"), XML);
+  assert.deepEqual((await readdir(dataFolder)).sort(), ["downloaded-library.xml", "source.json"]);
+});
+
+test("concurrent downloads of different links run one after the other", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const replacement = XML.replace("<dict>", "<dict><!-- other -->");
+  const fetchImpl = stubFetch(ok(XML), ok(replacement));
+  const [a, b] = await Promise.all([
+    ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }),
+    ensureDownloadedLibrary({ url: OTHER, dataFolder, fetchImpl }),
+  ]);
+  assert.equal(a, b);
+  assert.equal(fetchImpl.calls.length, 2);
+  assert.equal(await readFile(b, "utf8"), replacement);
+  assert.deepEqual((await readdir(dataFolder)).sort(), ["downloaded-library.xml", "source.json"]);
+});
+
+for (const [name, body] of [
+  ["JSON body", JSON.stringify({ error: "not found", padding: "x".repeat(600) })],
+  ["truncated XML", XML.slice(0, XML.lastIndexOf("</plist>"))],
+  ["long HTML body", `<!DOCTYPE html><html><body>${"x".repeat(1000)}</body></html>`],
+]) {
+  test(`non-library response keeps the good copy: ${name}`, async (t) => {
+    const dataFolder = await tempFolder(t);
+    const fetchImpl = stubFetch(ok(XML, validators), ok(body, { ETag: '"v2"' }));
+    const path = await ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl });
+    const sourceBefore = await readFile(join(dataFolder, "source.json"), "utf8");
+    const { result, lines } = await captureLog(() => ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }));
+    assert.equal(result, path);
+    assert.equal(lines.length, 1);
+    assert.ok(!lines[0].includes("secret"));
+    assert.equal(await readFile(path, "utf8"), XML);
+    assert.equal(await readFile(join(dataFolder, "source.json"), "utf8"), sourceBefore);
+    assert.deepEqual((await readdir(dataFolder)).sort(), ["downloaded-library.xml", "source.json"]);
+  });
+}
+
+test("non-library response with no copy throws a host-only error", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const fetchImpl = stubFetch(ok('{"ok":true}'));
+  await assert.rejects(ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }), (e) => {
+    assert.match(e.message, /files\.example\.com isn't an Apple Music Library\.xml export/);
+    return noSecret(e);
+  });
+  assert.deepEqual(await readdir(dataFolder), []);
+});
+
+test("redirect to http is rejected", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const fetchImpl = stubFetch(() => {
+    const response = ok()();
+    Object.defineProperty(response, "url", { value: "http://files.example.com/Library.xml?token=secret" });
+    return response;
+  });
+  await assert.rejects(ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }), (e) => {
+    assert.match(e.message, /redirected to an insecure address/);
+    return noSecret(e);
+  });
+  assert.deepEqual(await readdir(dataFolder), []);
+});
+
+test("200 with the stored ETag reuses the copy without rewriting", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const replacement = XML.replace("<dict>", "<dict><!-- other -->");
+  const fetchImpl = stubFetch(ok(XML, validators), ok(replacement, { ETag: '"v1"' }));
+  const path = await ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl });
+  const before = await stat(path);
+  assert.equal(await ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }), path);
+  assert.equal(fetchImpl.calls.length, 2);
+  assert.equal((await stat(path)).mtimeMs, before.mtimeMs);
+  assert.equal(await readFile(path, "utf8"), XML);
+});
+
+test("slow response headers time out", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const fetchImpl = (url, init) =>
+    new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+  await assert.rejects(ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl, headersTimeoutMs: 20 }), (e) => {
+    assert.match(e.message, /timed out/);
+    assert.match(e.message, /files\.example\.com/);
+    return noSecret(e);
+  });
+  assert.deepEqual(await readdir(dataFolder), []);
+});
+
+test("header timeout does not limit the body download", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const slowBody = () => {
+    const body = new ReadableStream({
+      async pull(controller) {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        controller.enqueue(new TextEncoder().encode(XML));
+        controller.close();
+      },
+    });
+    return new Response(body, { status: 200, headers: { "Content-Type": "application/xml" } });
+  };
+  const path = await ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl: stubFetch(slowBody), headersTimeoutMs: 20 });
+  assert.equal(await readFile(path, "utf8"), XML);
+});
+
+test("early rejects cancel the response body", async (t) => {
+  const dataFolder = await tempFolder(t);
+  const tracked = (headers) => {
+    const state = { cancelled: false };
+    const body = new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new TextEncoder().encode(XML));
+        controller.close();
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    });
+    return { state, reply: () => new Response(body, { status: 200, headers }) };
+  };
+  const big = tracked({ "Content-Type": "application/xml", "Content-Length": "999999" });
+  const html = tracked({ "Content-Type": "text/html" });
+  const fetchImpl = stubFetch(big.reply, html.reply);
+  await assert.rejects(ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl, maxBytes: 10 }), /too large/);
+  await assert.rejects(ensureDownloadedLibrary({ url: LINK, dataFolder, fetchImpl }), /isn't a direct download/);
+  assert.ok(big.state.cancelled, "oversize body not cancelled");
+  assert.ok(html.state.cancelled, "html body not cancelled");
+  assert.deepEqual(await readdir(dataFolder), []);
+});

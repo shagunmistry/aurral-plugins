@@ -84,7 +84,14 @@ test("neither set and no file throws No Library.xml at", async (t) => {
   const { libraryFolder, dataFolder } = await folders(t);
   await assert.rejects(
     locateLibraryFile({ settings: {}, libraryFolder, dataFolder }, { fetchImpl: neverFetch }),
-    /No Library\.xml at/,
+    (error) => {
+      assert.match(error.message, /No Library\.xml at/);
+      assert.ok(error.message.includes(join(libraryFolder, "Library.xml")));
+      assert.ok(error.message.includes(join(dataFolder, "Library.xml")));
+      assert.ok(!error.message.includes("downloaded-library.xml"), error.message);
+      assert.match(error.message, /Library\.xml link/);
+      return true;
+    },
   );
 });
 

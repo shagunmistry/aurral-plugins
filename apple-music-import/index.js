@@ -3,7 +3,7 @@
 // songs in Aurral, and imports your playlists as synced Aurral playlists.
 // No dependencies: it parses the plist itself.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile, stat, rename, rm, open } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
@@ -144,7 +144,7 @@ export function pickAlbum(items, album) {
   return best ? best.item : null;
 }
 
-// ---------- reading the library ----------
+// ---------- resolving the library path ----------
 
 export function resolveXmlPath({ settings, libraryFolder, dataFolder }) {
   const configured = String(settings?.xmlPath || "").trim();
@@ -208,17 +208,23 @@ function notDirect(host) {
   );
 }
 
-// Streams the response into `tmp`, enforcing the size cap and rejecting web pages.
+// Streams the response into `tmp`, enforcing the size cap and rejecting anything
+// that isn't a complete plist (web pages, JSON error bodies, cut-off downloads).
 async function saveBody(response, tmp, host, maxBytes) {
   const tooLarge = () => new Error(`Library.xml from ${host} is too large (limit ${Math.round(maxBytes / 1024 / 1024)} MB).`);
+  const fail = (error) => {
+    response.body?.cancel().catch(() => {});
+    throw error;
+  };
   const length = Number(response.headers.get("content-length"));
-  if (Number.isFinite(length) && length > maxBytes) throw tooLarge();
-  if (/text\/html/i.test(response.headers.get("content-type") || "")) throw notDirect(host);
+  if (Number.isFinite(length) && length > maxBytes) fail(tooLarge());
+  if (/text\/html/i.test(response.headers.get("content-type") || "")) fail(notDirect(host));
   if (!response.body) throw new Error(`Library.xml download from ${host} was empty.`);
 
   const file = await open(tmp, "w");
   let bytes = 0;
   let head = Buffer.alloc(0);
+  let tail = Buffer.alloc(0);
   let sniffed = false;
   const sniff = () => {
     sniffed = true;
@@ -242,6 +248,7 @@ async function saveBody(response, tmp, host, maxBytes) {
           head = Buffer.concat([head, data]).subarray(0, SNIFF_BYTES);
           if (head.length >= SNIFF_BYTES) sniff();
         }
+        tail = data.length >= SNIFF_BYTES ? data.subarray(-SNIFF_BYTES) : Buffer.concat([tail, data]).subarray(-SNIFF_BYTES);
         await file.write(data);
       }
     } finally {
@@ -252,16 +259,38 @@ async function saveBody(response, tmp, host, maxBytes) {
   }
   if (!sniffed) sniff();
   if (bytes === 0) throw new Error(`Library.xml download from ${host} was empty.`);
+  if (!head.toString("utf8").includes("<plist") || !/<\/plist>\s*$/.test(tail.toString("utf8"))) {
+    throw new Error(`The file from ${host} isn't an Apple Music Library.xml export, or it was cut off.`);
+  }
 }
+
+// One download per data folder at a time; concurrent callers for the same link share it.
+const inFlight = new Map();
 
 // Downloads Library.xml from a pasted link into the data folder and keeps it fresh.
 // Returns the local path. A failed refresh of the same link falls back to the copy.
-export async function ensureDownloadedLibrary({ url, dataFolder, fetchImpl = fetch, maxBytes = 500 * 1024 * 1024 }) {
-  const link = normalizeLibraryUrl(url);
+export async function ensureDownloadedLibrary(options) {
+  const link = normalizeLibraryUrl(options.url);
+  const { dataFolder } = options;
+  while (inFlight.has(dataFolder)) {
+    const running = inFlight.get(dataFolder);
+    if (running.href === link.href) return running.promise;
+    await running.promise.catch(() => {});
+  }
+  const promise = downloadLibrary({ ...options, link });
+  inFlight.set(dataFolder, { href: link.href, promise });
+  try {
+    return await promise;
+  } finally {
+    if (inFlight.get(dataFolder)?.promise === promise) inFlight.delete(dataFolder);
+  }
+}
+
+async function downloadLibrary({ link, dataFolder, fetchImpl = fetch, maxBytes = 500 * 1024 * 1024, headersTimeoutMs = 60_000 }) {
   const host = describeUrl(link);
   const urlHash = createHash("sha256").update(link.href).digest("hex");
   const path = join(dataFolder, DOWNLOAD_FILE);
-  const tmp = `${path}.tmp`;
+  const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
   const source = await readSource(dataFolder);
   const sameLink = source?.urlHash === urlHash && (await fileExists(path));
   if (sameLink && !source.etag && !source.lastModified) return path;
@@ -272,18 +301,35 @@ export async function ensureDownloadedLibrary({ url, dataFolder, fetchImpl = fet
 
   try {
     let response;
+    // Bounds the wait for response headers only; the body may take as long as it needs.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), headersTimeoutMs);
     try {
-      response = await fetchImpl(link.href, { headers, redirect: "follow" });
+      response = await fetchImpl(link.href, { headers, redirect: "follow", signal: controller.signal });
     } catch (error) {
+      if (controller.signal.aborted) throw new Error(`Couldn't download Library.xml from ${host}: timed out waiting for a response.`);
       throw new Error(`Couldn't download Library.xml from ${host}${safeCode(error)}.`);
+    } finally {
+      clearTimeout(timer);
+    }
+    const discard = () => response.body?.cancel().catch(() => {});
+    if (response.url && !/^https:/i.test(response.url)) {
+      discard();
+      throw new Error(`The Library.xml link on ${host} redirected to an insecure address. Use a link that stays on https.`);
     }
     if (sameLink && response.status === 304) {
-      response.body?.cancel().catch(() => {});
+      discard();
       return path;
     }
     if (!response.ok) {
-      response.body?.cancel().catch(() => {});
+      discard();
       throw new Error(`Couldn't download Library.xml from ${host} (HTTP ${response.status}).`);
+    }
+    const etag = response.headers.get("etag") || null;
+    // Some hosts ignore If-None-Match and resend the same file.
+    if (sameLink && etag && etag === source.etag) {
+      discard();
+      return path;
     }
     try {
       await saveBody(response, tmp, host, maxBytes);
@@ -293,14 +339,15 @@ export async function ensureDownloadedLibrary({ url, dataFolder, fetchImpl = fet
     }
     const meta = {
       urlHash,
-      etag: response.headers.get("etag") || null,
+      etag,
       lastModified: response.headers.get("last-modified") || null,
     };
     await writeFile(join(dataFolder, SOURCE_FILE), JSON.stringify(meta, null, 2));
     return path;
   } catch (error) {
     if (!sameLink) throw error;
-    console.log(`[${PLUGIN_ID}] Couldn't refresh Library.xml from ${host}; using the copy downloaded earlier.`);
+    // Every error thrown above names the host only, so its message is safe to log.
+    console.log(`[${PLUGIN_ID}] Couldn't refresh Library.xml from ${host}; using the copy downloaded earlier: ${error.message}`);
     return path;
   }
 }
@@ -309,7 +356,8 @@ export async function ensureDownloadedLibrary({ url, dataFolder, fetchImpl = fet
 
 let cache = null;
 
-// Source order: Library.xml path > Library.xml link > Library folder / data folder.
+// Source order: Library.xml path > Library.xml link > Library folder / data folder
+// Library.xml > the copy downloaded from a link earlier.
 export async function locateLibraryFile(input, { fetchImpl = fetch } = {}) {
   const { settings, dataFolder } = input;
   const configuredPath = String(settings?.xmlPath || "").trim();
@@ -324,8 +372,10 @@ export async function locateLibraryFile(input, { fetchImpl = fetch } = {}) {
       return { path: candidate, info: await stat(candidate) };
     } catch {}
   }
+  // The downloaded copy is an internal fallback, not somewhere to put a file.
+  const shown = configuredPath ? candidates : candidates.filter((candidate) => candidate !== join(dataFolder, DOWNLOAD_FILE));
   throw new Error(
-    `No Library.xml at ${candidates.join(" or ")}. In the Music app choose File > Library > Export Library, then put the file there.`,
+    `No Library.xml at ${shown.join(" or ")}. In the Music app choose File > Library > Export Library, then put the file there, or paste a download link into Library.xml link.`,
   );
 }
 
