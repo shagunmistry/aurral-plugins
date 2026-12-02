@@ -308,22 +308,28 @@ export async function ensureDownloadedLibrary({ url, dataFolder, fetchImpl = fet
 
 let cache = null;
 
-async function loadLibrary(input) {
+// Source order: Library.xml path > Library.xml link > Library folder / data folder.
+export async function locateLibraryFile(input, { fetchImpl = fetch } = {}) {
+  const { settings, dataFolder } = input;
+  const configuredPath = String(settings?.xmlPath || "").trim();
+  const link = String(settings?.xmlUrl || "").trim();
+  if (!configuredPath && link) {
+    const path = await ensureDownloadedLibrary({ url: link, dataFolder, fetchImpl });
+    return { path, info: await stat(path) };
+  }
   const candidates = resolveXmlPath(input);
-  let path = null;
-  let info = null;
   for (const candidate of candidates) {
     try {
-      info = await stat(candidate);
-      path = candidate;
-      break;
+      return { path: candidate, info: await stat(candidate) };
     } catch {}
   }
-  if (!path) {
-    throw new Error(
-      `No Library.xml at ${candidates.join(" or ")}. In the Music app choose File > Library > Export Library, then put the file there.`,
-    );
-  }
+  throw new Error(
+    `No Library.xml at ${candidates.join(" or ")}. In the Music app choose File > Library > Export Library, then put the file there.`,
+  );
+}
+
+async function loadLibrary(input, deps) {
+  const { path, info } = await locateLibraryFile(input, deps);
   const version = `${path}:${info.mtimeMs}:${info.size}`;
   if (cache && cache.version === version) return cache.library;
   const plist = parsePlist(await readFile(path, "utf8"));

@@ -15,3 +15,19 @@ Every 15 minutes it works through a batch, so a big library takes a few runs. It
 - **Filters:** **Only songs played at least this many times** and **Only loved songs** narrow what gets requested. Podcasts, videos, audiobooks and disliked songs are always skipped.
 
 Songs that only exist in Apple Music's catalogue still import, because the export lists them with their names.
+
+## Using a link instead
+
+If copying the file onto your Aurral server is awkward, give the plugin a link and it downloads the file itself.
+
+1. Export `Library.xml` from the Music app as above.
+2. Upload it to Dropbox or Nextcloud and create a share link.
+3. Paste the link into **Library.xml link** and leave **Library.xml path** empty.
+4. Press **Test**. It downloads the file and tells you what it found.
+
+- **Dropbox:** paste the normal share link. The plugin turns it into a direct download for you.
+- **Nextcloud:** add `/download` to the end of the share link, so it downloads the file instead of opening the share page.
+- **Other hosts:** the link must download the file itself, over `https`. iCloud Drive and Google Drive share links open a web page instead, so they don't work.
+- **Keep it private:** anyone with the link can download your library. The plugin only ever logs the link's host, never the full link.
+- **Updating:** export again over the same file in Dropbox or Nextcloud. The plugin checks the link each time it reads the library and downloads the new copy when the host reports a change. If the host is unreachable, it keeps using the copy it already has.
+- **Which file wins:** **Library.xml path** if set, then **Library.xml link**, then `Library.xml` in your Library folder or the plugin's data folder.

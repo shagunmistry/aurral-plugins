@@ -1,11 +1,11 @@
 {
   "id": "apple-music-import",
   "name": "Apple Music Library Import",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
-  "description": "Moves your Apple Music library into Aurral from the Library.xml the Music app exports: requests your albums and songs, and imports your playlists as synced playlists.",
+  "description": "Moves your Apple Music library into Aurral from the Library.xml the Music app exports (a file or a download link): requests your albums and songs, and imports your playlists as synced playlists.",
   "repository": "https://github.com/shagunmistry/aurral-plugins",
-  "uses": ["Your exported Library.xml", "Aurral search and requests"],
+  "uses": ["Your exported Library.xml (a file or a download link)", "Aurral search and requests"],
   "settings": [
     {
       "key": "xmlPath",
@@ -13,6 +13,13 @@
       "type": "text",
       "required": false,
       "help": "Leave empty to use Library.xml in your Library folder. In the Music app: File > Library > Export Library."
+    },
+    {
+      "key": "xmlUrl",
+      "label": "Library.xml link",
+      "type": "text",
+      "required": false,
+      "help": "Alternative to the path: a direct download link to your exported Library.xml (Dropbox or Nextcloud work well). The plugin downloads it itself. Delete the link afterwards if you like; it is kept secret in logs."
     },
     {
       "key": "requestAlbums",
