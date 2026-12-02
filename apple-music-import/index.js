@@ -153,6 +153,28 @@ export function resolveXmlPath({ settings, libraryFolder, dataFolder }) {
   return [join(libraryFolder, "Library.xml"), join(dataFolder, "Library.xml")];
 }
 
+// ---------- library links ----------
+
+const DROPBOX_HOSTS = new Set(["dropbox.com", "www.dropbox.com"]);
+
+// Errors never echo the link: its query string may carry an access token.
+export function normalizeLibraryUrl(link) {
+  let url;
+  try {
+    url = new URL(String(link ?? "").trim());
+  } catch {
+    throw new Error("Library link is not a valid URL");
+  }
+  if (url.protocol !== "https:") throw new Error("Library link must use https");
+  if (DROPBOX_HOSTS.has(url.hostname)) url.searchParams.set("dl", "1");
+  return url;
+}
+
+// Safe for logs: the host only, never the path or query.
+export function describeUrl(url) {
+  return url.host;
+}
+
 async function loadLibrary(input) {
   const candidates = resolveXmlPath(input);
   let path = null;
