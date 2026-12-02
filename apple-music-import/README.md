@@ -30,4 +30,5 @@ If copying the file onto your Aurral server is awkward, give the plugin a link a
 - **Other hosts:** the link must download the file itself, over `https`. iCloud Drive and Google Drive share links open a web page instead, so they don't work.
 - **Keep it private:** anyone with the link can download your library. The plugin only ever logs the link's host, never the full link.
 - **Updating:** export again over the same file in Dropbox or Nextcloud. The plugin checks the link each time it reads the library and downloads the new copy when the host reports a change. If the host is unreachable, it keeps using the copy it already has.
-- **Which file wins:** **Library.xml path** if set, then **Library.xml link**, then `Library.xml` in your Library folder or the plugin's data folder.
+- **Removing the link:** once **Test** has worked, you can clear **Library.xml link**. The plugin keeps using the copy it downloaded until you paste a new link or put a `Library.xml` in your Library folder.
+- **Which file wins:** **Library.xml path** if set, then **Library.xml link**, then `Library.xml` in your Library folder or the plugin's data folder, then the copy downloaded from a link earlier.

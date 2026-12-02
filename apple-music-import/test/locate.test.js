@@ -98,3 +98,20 @@ test("blank xmlUrl (whitespace) is treated as unset", async (t) => {
   );
   assert.equal(result.path, file);
 });
+
+test("neither set falls back to the downloaded copy", async (t) => {
+  const { libraryFolder, dataFolder } = await folders(t);
+  const downloaded = join(dataFolder, "downloaded-library.xml");
+  await writeFile(downloaded, XML);
+  const result = await locateLibraryFile({ settings: { xmlUrl: "  " }, libraryFolder, dataFolder }, { fetchImpl: neverFetch });
+  assert.equal(result.path, downloaded);
+});
+
+test("neither set prefers the Library folder file over the downloaded copy", async (t) => {
+  const { libraryFolder, dataFolder } = await folders(t);
+  const file = join(libraryFolder, "Library.xml");
+  await writeFile(file, XML);
+  await writeFile(join(dataFolder, "downloaded-library.xml"), XML);
+  const result = await locateLibraryFile({ settings: {}, libraryFolder, dataFolder }, { fetchImpl: neverFetch });
+  assert.equal(result.path, file);
+});

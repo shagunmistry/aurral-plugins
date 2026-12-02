@@ -149,7 +149,8 @@ export function pickAlbum(items, album) {
 export function resolveXmlPath({ settings, libraryFolder, dataFolder }) {
   const configured = String(settings?.xmlPath || "").trim();
   if (configured) return [isAbsolute(configured) ? configured : join(libraryFolder, configured)];
-  return [join(libraryFolder, "Library.xml"), join(dataFolder, "Library.xml")];
+  // The downloaded copy stays usable after the link is removed from settings.
+  return [join(libraryFolder, "Library.xml"), join(dataFolder, "Library.xml"), join(dataFolder, DOWNLOAD_FILE)];
 }
 
 // ---------- library links ----------
