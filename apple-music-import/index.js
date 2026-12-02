@@ -3,7 +3,8 @@
 // songs in Aurral, and imports your playlists as synced Aurral playlists.
 // No dependencies: it parses the plist itself.
 
-import { readFile, writeFile, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, writeFile, stat, rename, rm, open } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
 const PLUGIN_ID = "apple-music-import";
@@ -145,8 +146,6 @@ export function pickAlbum(items, album) {
 
 // ---------- reading the library ----------
 
-let cache = null;
-
 export function resolveXmlPath({ settings, libraryFolder, dataFolder }) {
   const configured = String(settings?.xmlPath || "").trim();
   if (configured) return [isAbsolute(configured) ? configured : join(libraryFolder, configured)];
@@ -174,6 +173,140 @@ export function normalizeLibraryUrl(link) {
 export function describeUrl(url) {
   return url.host;
 }
+
+const DOWNLOAD_FILE = "downloaded-library.xml";
+const SOURCE_FILE = "source.json";
+const SNIFF_BYTES = 512;
+
+async function readSource(dataFolder) {
+  try {
+    const source = JSON.parse(await readFile(join(dataFolder, SOURCE_FILE), "utf8"));
+    return source && typeof source === "object" ? source : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fileExists(path) {
+  try {
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// Only a bare error code (e.g. ECONNREFUSED) is safe to surface; messages may hold the link.
+function safeCode(error) {
+  const code = error?.cause?.code ?? error?.code;
+  return typeof code === "string" && /^[A-Z0-9_]+$/.test(code) ? ` (${code})` : "";
+}
+
+function notDirect(host) {
+  return new Error(
+    `The Library.xml link on ${host} isn't a direct download: it returned a web page. Use a link that downloads the file itself.`,
+  );
+}
+
+// Streams the response into `tmp`, enforcing the size cap and rejecting web pages.
+async function saveBody(response, tmp, host, maxBytes) {
+  const tooLarge = () => new Error(`Library.xml from ${host} is too large (limit ${Math.round(maxBytes / 1024 / 1024)} MB).`);
+  const length = Number(response.headers.get("content-length"));
+  if (Number.isFinite(length) && length > maxBytes) throw tooLarge();
+  if (/text\/html/i.test(response.headers.get("content-type") || "")) throw notDirect(host);
+  if (!response.body) throw new Error(`Library.xml download from ${host} was empty.`);
+
+  const file = await open(tmp, "w");
+  let bytes = 0;
+  let head = Buffer.alloc(0);
+  let sniffed = false;
+  const sniff = () => {
+    sniffed = true;
+    if (/<!doctype html|<html[\s>]/i.test(head.toString("utf8"))) throw notDirect(host);
+  };
+  try {
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        let chunk;
+        try {
+          chunk = await reader.read();
+        } catch (error) {
+          throw new Error(`Library.xml download from ${host} was interrupted${safeCode(error)}.`);
+        }
+        if (chunk.done) break;
+        const data = Buffer.from(chunk.value);
+        bytes += data.length;
+        if (bytes > maxBytes) throw tooLarge();
+        if (!sniffed) {
+          head = Buffer.concat([head, data]).subarray(0, SNIFF_BYTES);
+          if (head.length >= SNIFF_BYTES) sniff();
+        }
+        await file.write(data);
+      }
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+  } finally {
+    await file.close();
+  }
+  if (!sniffed) sniff();
+  if (bytes === 0) throw new Error(`Library.xml download from ${host} was empty.`);
+}
+
+// Downloads Library.xml from a pasted link into the data folder and keeps it fresh.
+// Returns the local path. A failed refresh of the same link falls back to the copy.
+export async function ensureDownloadedLibrary({ url, dataFolder, fetchImpl = fetch, maxBytes = 500 * 1024 * 1024 }) {
+  const link = normalizeLibraryUrl(url);
+  const host = describeUrl(link);
+  const urlHash = createHash("sha256").update(link.href).digest("hex");
+  const path = join(dataFolder, DOWNLOAD_FILE);
+  const tmp = `${path}.tmp`;
+  const source = await readSource(dataFolder);
+  const sameLink = source?.urlHash === urlHash && (await fileExists(path));
+  if (sameLink && !source.etag && !source.lastModified) return path;
+
+  const headers = {};
+  if (sameLink && source.etag) headers["If-None-Match"] = source.etag;
+  if (sameLink && source.lastModified) headers["If-Modified-Since"] = source.lastModified;
+
+  try {
+    let response;
+    try {
+      response = await fetchImpl(link.href, { headers, redirect: "follow" });
+    } catch (error) {
+      throw new Error(`Couldn't download Library.xml from ${host}${safeCode(error)}.`);
+    }
+    if (sameLink && response.status === 304) {
+      response.body?.cancel().catch(() => {});
+      return path;
+    }
+    if (!response.ok) {
+      response.body?.cancel().catch(() => {});
+      throw new Error(`Couldn't download Library.xml from ${host} (HTTP ${response.status}).`);
+    }
+    try {
+      await saveBody(response, tmp, host, maxBytes);
+      await rename(tmp, path);
+    } finally {
+      await rm(tmp, { force: true });
+    }
+    const meta = {
+      urlHash,
+      etag: response.headers.get("etag") || null,
+      lastModified: response.headers.get("last-modified") || null,
+    };
+    await writeFile(join(dataFolder, SOURCE_FILE), JSON.stringify(meta, null, 2));
+    return path;
+  } catch (error) {
+    if (!sameLink) throw error;
+    console.log(`[${PLUGIN_ID}] Couldn't refresh Library.xml from ${host}; using the copy downloaded earlier.`);
+    return path;
+  }
+}
+
+// ---------- reading the library ----------
+
+let cache = null;
 
 async function loadLibrary(input) {
   const candidates = resolveXmlPath(input);
